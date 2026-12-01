@@ -31,7 +31,7 @@
 
 ## راه‌اندازی محلی
 
-به **Node.js نسخهٔ 22.12 یا بالاتر** و npm نیاز دارید.
+به npm و نسخهٔ به‌روز Node.js 22 (حداقل 22.22.2) یا Node.js 24 (حداقل 24.15.0) نیاز دارید.
 
 ```sh
 npm ci
@@ -55,7 +55,7 @@ npm run dev -- --port 5188 --strictPort
 
 مسیر پنل **`/admin`** است: [ورود محلی به پنل](http://localhost:4188/admin). در منوی عمومی سایت لینک ادمین وجود ندارد.
 
-1. در اولین اجرا، نام کاربری و رمز عبور حداقل **۱۲ کاراکتری** انتخاب کنید. حساب یا رمز پیش‌فرض وجود ندارد.
+1. در اجرای محلی، نام کاربری و رمز عبور حداقل **۱۲ کاراکتری** انتخاب کنید. در Docker تولید، حساب را طبق راهنمای میزبانی پیش از اجرای سرویس بسازید.
 2. پس از ساخت حساب، از `/admin` یا `/admin/login` با همان مشخصات وارد شوید.
 3. پروژه‌ها و اعضا را ایجاد، ویرایش یا حذف کنید؛ عنوان، توضیحات، مهارت‌ها، لینک‌ها و ارتباط اعضا با پروژه‌ها قابل مدیریت هستند.
 
@@ -104,13 +104,73 @@ node scripts/check-admin-ui.mjs
 
 این بررسی‌ها اعتبار محتوا، تعاملات رابط، احراز هویت و ماندگاری داده و عملکرد پنل را پوشش می‌دهند. تست‌های بک‌اند دادهٔ موقت جداگانه می‌سازند و حساب واقعی ادمین را تغییر نمی‌دهند. سوابق بررسی در [docs/verification.md](docs/verification.md) قرار دارد؛ گزارش‌ها و تصاویر محلی در پوشهٔ نادیده‌گرفته‌شدهٔ `qa/` نگهداری می‌شوند.
 
-## میزبانی
+## میزبانی روی Ubuntu 24.04 LTS
 
-برای پنل فعال، سرور Node.js را همراه `dist/` و `.ssr-build/` اجرا کنید؛ میزبانی صرفاً استاتیک امکان ورود و ذخیرهٔ محتوا را فراهم نمی‌کند. پوشهٔ `.data/` باید پایدار باشد.
+[Docker Engine و افزونهٔ Compose](https://docs.docker.com/engine/install/ubuntu/) و [Caddy](https://caddyserver.com/docs/install#debian-ubuntu-raspbian) را روی میزبان نصب کنید. رکوردهای DNS دامنه را به میزبان وصل کنید و دسترسی اینترنت به پورت‌های TCP 80 و 443 را در فایروال میزبان و ارائه‌دهنده برقرار کنید. Compose پورت برنامه را فقط روی loopback میزبان منتشر می‌کند.
 
-پیش از دسترسی عمومی، حساب ادمین را بسازید، دامنهٔ واقعی را در `allowedOrigins` سرور و متادیتای سایت تنظیم کنید و سرور محلی را پشت reverse proxy با HTTPS قرار دهید. تنظیم `RAYBAN_SECURE_COOKIE=1` کوکی‌های امن برای HTTPS را فعال می‌کند. پورت سرور با `--port` یا `RAYBAN_PORT` قابل تغییر است.
+۱. فایل محیط را بسازید و `RAYBAN_ALLOWED_ORIGINS` را روی نشانی واقعی HTTPS، بدون اسلش انتهایی، تنظیم کنید. اگر چند دامنه مستقیماً پنل را سرو می‌کنند، مبدأهایشان را با ویرگول جدا کنید.
 
-HTML پیش‌رندرشده از محتوای اولیه ساخته می‌شود؛ مرورگر محتوای جاری را از API دریافت می‌کند. برای تغییر محتوای اولیهٔ پیش‌رندر، داده‌های پیش‌فرض را به‌روزرسانی و دوباره build کنید.
+```bash
+cp .env.example .env
+docker compose config --quiet
+docker compose build
+```
+
+۲. برای نصب تازه، حساب ادمین را در همان volume برنامه بسازید. دستور زیر برای Bash است و رمز را از ورودی استاندارد به ابزار ساخت حساب می‌دهد. برای انتقال حساب قبلی، ابتدا بخش «پشتیبان و انتقال داده» را دنبال کنید.
+
+```bash
+read -rsp 'Admin password (12–128 characters): ' rayban_password
+printf '\n'
+printf '%s\n' "$rayban_password" | docker compose run --rm --no-deps -T rayban \
+  node scripts/create-admin.mjs admin --password-stdin
+unset rayban_password
+```
+
+۳. سرویس را اجرا کنید. پس از سالم‌شدن کانتینر، نقطهٔ بررسی سلامت باید با وضعیت `204` پاسخ دهد.
+
+```bash
+docker compose up -d --wait
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4188/healthz
+```
+
+۴. دامنهٔ `rayban.studio` را در [نمونهٔ Caddyfile](deploy/Caddyfile) با دامنهٔ واقعی عوض کنید. اگر `RAYBAN_HTTP_PORT` را تغییر داده‌اید، پورت upstream را هم تغییر دهید. نمونه را به تنظیمات Caddy میزبان اضافه کنید، آن را اعتبارسنجی کنید و سرویس را دوباره بارگذاری کنید. هنگام استفاده از پراکسی دیگر، آن را طوری تنظیم کنید که `X-Forwarded-For` را با IP اتصال ورودی جایگزین کند.
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+از دامنهٔ واقعی، تغییر مسیر HTTP به HTTPS، گواهی TLS، ورود در `/admin` و ذخیره و بازخوانی یک تغییر محتوا را بررسی کنید. Compose برای پنل کوکی `Secure` می‌فرستد و تا زمان وجود حساب ادمین سرویس را آماده اعلام نمی‌کند.
+
+### پشتیبان و انتقال داده
+
+Compose حساب و محتوای ویرایش‌شده را در volume پروژه با نام `rayban-data` نگه می‌دارد. `docker compose down` این داده‌ها را حفظ می‌کند. گزینهٔ `-v` volume را حذف می‌کند. پیش از پشتیبان‌گیری سرویس را متوقف کنید تا فایل‌ها در زمان کپی تغییر نکنند. آرشیو را در پوشه‌ای خصوصی بیرون از مخزن نگه دارید.
+
+```bash
+umask 077
+backup_dir="$HOME/.local/state/rayban/backups"
+mkdir -p "$backup_dir"
+backup_file=$(mktemp --suffix=.tar.gz "$backup_dir/rayban-data.XXXXXXXX")
+docker compose stop rayban
+docker compose run --rm --no-deps -T rayban tar -C /app/.data -czf - . > "$backup_file" &&
+  printf '%s\n' "$backup_file"
+docker compose up -d --wait
+```
+
+برای مهاجرت از Compose قبلی یا اجرای مستقیم Node، سرویس قبلی را متوقف کنید و آرشیو را از پوشهٔ دادهٔ قبلی بسازید (`tar -C .data -czf "$backup_file" .`). برای بازیابی، `backup_file` را روی مسیر آرشیو معتبر تنظیم کنید و آن را در volume خالی وارد کنید. دستور در صورت وجود داده متوقف می‌شود. حساب قبلی پس از بازیابی قابل استفاده است.
+
+```bash
+docker compose run --rm --no-deps -T --user root rayban sh -ec '
+  test -z "$(ls -A /app/.data)"
+  tar -C /app/.data -xzf -
+  chown -R node:node /app/.data
+  chmod 700 /app/.data
+  find /app/.data -type f -exec chmod 600 {} +
+' < "$backup_file"
+docker compose up -d --wait
+```
+
+برای به‌روزرسانی، بعد از پشتیبان‌گیری `docker compose up -d --build --wait` را اجرا کنید. اگر Docker Hub در دسترس نیست، `RAYBAN_NODE_IMAGE` را مطابق نمونهٔ `.env.example` تنظیم کنید. HTML پیش‌رندرشده از محتوای اولیه ساخته می‌شود و مرورگر محتوای جاری را از API می‌گیرد.
 
 ## محتوا و دارایی‌ها
 

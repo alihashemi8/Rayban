@@ -1,7 +1,7 @@
 # Multi-stage Dockerfile for Rayban Studio
 
-# 1. Build stage
-FROM node:22-alpine AS builder
+ARG RAYBAN_NODE_IMAGE=node:22-alpine
+FROM ${RAYBAN_NODE_IMAGE} AS builder
 WORKDIR /app
 
 COPY package*.json ./
@@ -10,8 +10,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# 2. Production runner stage
-FROM node:22-alpine AS runner
+FROM ${RAYBAN_NODE_IMAGE} AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -25,9 +24,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/.ssr-build ./.ssr-build
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/scripts ./scripts
-COPY --from=builder /app/public ./public
-
-RUN mkdir -p /app/.data && chown -R node:node /app
+RUN mkdir -m 0700 /app/.data && chown node:node /app/.data
 
 USER node
 

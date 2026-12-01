@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { access, constants, readFile, writeFile, rename, mkdir } from "node:fs/promises";
+import { isIP } from "node:net";
 import { resolve, extname, sep } from "node:path";
 import { randomBytes, scrypt as derive, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -60,15 +61,31 @@ function credentials(value) {
   );
 }
 export async function createApplication({
-  dataDirectory = resolve(".data"),
+  dataDirectory = resolve(process.env.RAYBAN_DATA_DIR || ".data"),
   uiDirectory = resolve("dist"),
   allowedOrigins,
   sessionMs = sessionLifetime,
 } = {}) {
+  const requireAdmin = process.env.RAYBAN_REQUIRE_ADMIN === "1";
+  const trustProxy = process.env.RAYBAN_TRUST_PROXY === "1";
+  const envOrigins = (process.env.RAYBAN_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (requireAdmin && (
+    !envOrigins.length ||
+    envOrigins.some((origin) => !origin.startsWith("https://") || URL.parse(origin)?.origin !== origin)
+  )) {
+    throw Error("Set RAYBAN_ALLOWED_ORIGINS to public HTTPS origins without trailing slashes.");
+  }
   await mkdir(dataDirectory, { recursive: true });
   const adminFile = resolve(dataDirectory, "admin.json"),
     contentFile = resolve(dataDirectory, "content.json");
   let admin = await optionalJson(adminFile);
+  if (requireAdmin) {
+    if (!admin) throw Error("Create the admin account with the create-admin command before starting.");
+    await access(dataDirectory, constants.W_OK);
+  }
   let catalog = (await optionalJson(contentFile)) || {
     revision: 1,
     content: structuredClone(initialContent),
@@ -82,6 +99,10 @@ export async function createApplication({
   const app = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
+      if (url.pathname === "/healthz" && ["GET", "HEAD"].includes(req.method)) {
+        res.writeHead(204, { "Cache-Control": "no-store" });
+        return res.end();
+      }
       const forwardedProtocol = req.headers["x-forwarded-proto"];
       const secure =
         process.env.RAYBAN_SECURE_COOKIE === "1" ||
@@ -98,19 +119,13 @@ export async function createApplication({
         sessions.delete(id);
         session = null;
       }
-      const envOrigins = (process.env.RAYBAN_ALLOWED_ORIGINS || "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
       const defaultOrigins = [
         "http://localhost:" + app.address().port,
         "http://127.0.0.1:" + app.address().port,
         "http://localhost:5188",
         "http://127.0.0.1:5188",
       ];
-      const effectiveOrigins = allowedOrigins
-        ? [...new Set([...allowedOrigins, ...envOrigins])]
-        : [...new Set([...defaultOrigins, ...envOrigins])];
+      const effectiveOrigins = [...(allowedOrigins ?? (requireAdmin ? [] : defaultOrigins)), ...envOrigins];
       if (url.pathname.startsWith("/api/")) {
         if (req.method !== "GET") {
           if (!effectiveOrigins.includes(req.headers.origin))
@@ -130,7 +145,11 @@ export async function createApplication({
           ["/api/admin/login", "/api/admin/setup"].includes(url.pathname) &&
           req.method === "POST"
         ) {
-          const ip = req.socket.remoteAddress;
+          const peer = req.socket.remoteAddress;
+          const forwardedIp = req.headers["x-forwarded-for"];
+          const ip = trustProxy && typeof forwardedIp === "string" && isIP(forwardedIp)
+            ? forwardedIp
+            : peer;
           const recent = attempts.get(ip) || {
             count: 0,
             until: Date.now() + 15 * 60 * 1000,
@@ -160,7 +179,7 @@ export async function createApplication({
               process.env.RAYBAN_ALLOW_REMOTE_SETUP === "1";
             if (
               !allowRemoteSetup &&
-              !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
+              !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer)
             )
               return json(res, 403, {
                 error: "ایجاد حساب فقط از همین دستگاه مجاز است.",

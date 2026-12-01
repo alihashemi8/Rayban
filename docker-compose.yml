@@ -3,19 +3,24 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: rayban-studio
+      args:
+        RAYBAN_NODE_IMAGE: ${RAYBAN_NODE_IMAGE:-node:22-alpine}
     restart: unless-stopped
     ports:
-      - "4188:4188"
+      - "127.0.0.1:${RAYBAN_HTTP_PORT:-4188}:4188"
     environment:
-      - NODE_ENV=production
-      - RAYBAN_HOST=0.0.0.0
-      - RAYBAN_PORT=4188
-      # Comma-separated list of allowed production domains for admin panel API
-      # - RAYBAN_ALLOWED_ORIGINS=https://rayban.studio,https://www.rayban.studio
-      # Set to 1 when serving over HTTPS behind a reverse proxy (e.g. Nginx, Caddy)
-      # - RAYBAN_SECURE_COOKIE=1
-      # Set to 1 to allow initial admin setup from any remote IP (disabled by default)
-      # - RAYBAN_ALLOW_REMOTE_SETUP=1
+      RAYBAN_ALLOWED_ORIGINS: ${RAYBAN_ALLOWED_ORIGINS:?Set the public HTTPS origin in .env}
+      RAYBAN_SECURE_COOKIE: "1"
+      RAYBAN_REQUIRE_ADMIN: "1"
+      RAYBAN_TRUST_PROXY: "1"
     volumes:
-      - ./.data:/app/.data
+      - rayban-data:/app/.data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4188/healthz', { signal: AbortSignal.timeout(2000) }).then(response => { if (response.status !== 204) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  rayban-data:

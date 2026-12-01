@@ -8,4 +8,6 @@ docs
 .git
 .gitignore
 .env
+.env.*
+*.tsbuildinfo
 *.log
