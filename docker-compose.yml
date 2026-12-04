@@ -1,5 +1,6 @@
 services:
   rayban:
+    image: ${RAYBAN_IMAGE:-rayban-rayban:latest}
     build:
       context: .
       dockerfile: Dockerfile
