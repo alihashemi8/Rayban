@@ -170,7 +170,9 @@ docker compose run --rm --no-deps -T --user root rayban sh -ec '
 docker compose up -d --wait
 ```
 
-برای به‌روزرسانی، بعد از پشتیبان‌گیری `docker compose up -d --build --wait` را اجرا کنید. اگر Docker Hub در دسترس نیست، `RAYBAN_NODE_IMAGE` را مطابق نمونهٔ `.env.example` تنظیم کنید. HTML پیش‌رندرشده از محتوای اولیه ساخته می‌شود و مرورگر محتوای جاری را از API می‌گیرد.
+روی سرور تولید، تایمر `rayban-update.timer` هر پنج دقیقه شاخهٔ `main` را بررسی می‌کند. سرویس استقرار همان کامیت را پس از موفقیت اجرای GitHub Actions روی `main` مستقر می‌کند و پیش از پایان، سلامت کانتینر را می‌سنجد.
+
+برای به‌روزرسانی دستی در نصب‌های دیگر، بعد از پشتیبان‌گیری `docker compose up -d --build --wait` را اجرا کنید. اگر Docker Hub در دسترس نیست، `RAYBAN_NODE_IMAGE` را مطابق نمونهٔ `.env.example` تنظیم کنید. HTML پیش‌رندرشده از محتوای اولیه ساخته می‌شود و مرورگر محتوای جاری را از API می‌گیرد.
 
 ## محتوا و دارایی‌ها
 
