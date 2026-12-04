@@ -16,9 +16,25 @@ fi
 
 runs=$(curl --fail --silent --show-error --max-time 20 --get \
   --data-urlencode "head_sha=$revision" --data-urlencode branch=main \
-  --data-urlencode event=push --data-urlencode status=success \
+  --data-urlencode event=push \
   https://api.github.com/repos/alihashemi8/Rayban/actions/workflows/ci.yml/runs)
-if ! python3 -c 'import json, sys; sys.exit(not json.load(sys.stdin)["workflow_runs"])' <<< "$runs"; then
+if ! python3 -c '
+import json
+import sys
+
+runs = json.load(sys.stdin)["workflow_runs"]
+if not runs:
+    sys.exit(1)
+
+run = runs[0]
+sys.exit(not (
+    run["head_sha"] == sys.argv[1]
+    and run["head_branch"] == "main"
+    and run["event"] == "push"
+    and run["status"] == "completed"
+    and run["conclusion"] == "success"
+))
+' "$revision" <<< "$runs"; then
   exit 0
 fi
 
