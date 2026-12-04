@@ -24,3 +24,6 @@ jobs:
       - run: node scripts/check-interactions.mjs
       - run: node scripts/check-server.mjs
       - run: node scripts/check-admin-ui.mjs
+      - name: Intentional failure for production deployment gate test
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: exit 1
