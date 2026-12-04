@@ -133,7 +133,7 @@ docker compose up -d --wait
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4188/healthz
 ```
 
-۴. دامنهٔ `rayban.studio` را در [نمونهٔ Caddyfile](deploy/Caddyfile) با دامنهٔ واقعی عوض کنید. اگر `RAYBAN_HTTP_PORT` را تغییر داده‌اید، پورت upstream را هم تغییر دهید. نمونه را به تنظیمات Caddy میزبان اضافه کنید، آن را اعتبارسنجی کنید و سرویس را دوباره بارگذاری کنید. هنگام استفاده از پراکسی دیگر، آن را طوری تنظیم کنید که `X-Forwarded-For` را با IP اتصال ورودی جایگزین کند.
+۴. [نمونهٔ Caddyfile](deploy/Caddyfile) برای `raybanteam.ir` تنظیم شده است. اگر `RAYBAN_HTTP_PORT` را تغییر داده‌اید، پورت upstream را هم تغییر دهید. نمونه را به تنظیمات Caddy میزبان اضافه کنید، آن را اعتبارسنجی کنید و سرویس را دوباره بارگذاری کنید. هنگام استفاده از پراکسی دیگر، آن را طوری تنظیم کنید که `X-Forwarded-For` را با IP اتصال ورودی جایگزین کند.
 
 ```bash
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

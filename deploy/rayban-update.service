@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy Rayban after GitHub CI succeeds
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /var/www/rayban/deploy/update-production.sh
+TimeoutStartSec=20min
